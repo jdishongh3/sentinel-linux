@@ -1,0 +1,83 @@
+name: Sentinel-Linux CI
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+
+permissions:
+  contents: read
+
+jobs:
+  native-and-gui-verification:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install C++20 toolchains (GCC + Clang) and headless Qt6 runtime libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            g++ clang make \
+            libegl1 libgl1 libxkbcommon0 libdbus-1-3 libfontconfig1 libglib2.0-0
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install PyQt6
+        run: |
+          python3 -m pip install --upgrade pip
+          python3 -m pip install "PyQt6>=6.5"
+
+      - name: Run native C++20 test suite under GCC ASan + UBSan
+        run: make -C native/sentinel-core CXX=g++ test
+
+      - name: Run native C++20 test suite under Clang ASan + UBSan
+        run: make -C native/sentinel-core CXX=clang++ test
+
+      - name: Build hardened libsentinel_core.so & assert 100/100 (A+) ELF64 self-audit
+        run: |
+          make -C native/sentinel-core clean all
+          ls -lh native/sentinel-core/libsentinel_core.so
+          PYTHONPATH=. python3 -c "
+          import json, sys
+          from sentinel_linux.ffi import SentinelNativeCore
+          core = SentinelNativeCore()
+          res = core.audit_elf_dir('native/sentinel-core', max_files=5)
+          print(json.dumps(res, indent=2))
+          b = res['binaries'][0]
+          assert b['score'] == 100 and b['grade'] == 'A+', f'Expected 100/A+, got {b}'
+          assert b['pie'] and b['nx'] and b['relro'] == 'Full' and b['canary']
+          assert b['fortify'] and b['zero_rwx'] and b['cet_ibt'] and b['cet_shstk'] and b['safe_rpath']
+          print('SELF-AUDIT ASSERTION PASSED: 100/100 (A+) with Intel CET IBT+SHSTK')
+          "
+
+      - name: Run Python backend & headless PyQt6 6-workspace GUI test suite
+        env:
+          QT_QPA_PLATFORM: offscreen
+          PYTHONPATH: .
+        run: python3 -m unittest discover -s tests -v
+
+      - name: Verify unified CLI commands (fim-demo, audit, elf, blueprints, SARIF 2.1.0)
+        run: |
+          ./bin/sentinel-linux fim-demo
+          ./bin/sentinel-linux audit > /tmp/sentinel_audit.json
+          ./bin/sentinel-linux elf native/sentinel-core
+          ./bin/sentinel-linux blueprint --format sysctl --out /tmp/99-sentinel-hardening.conf
+          ./bin/sentinel-linux blueprint --format systemd --out /tmp/10-sentinel-sandbox.conf
+          ./bin/sentinel-linux blueprint --format sarif --out /tmp/sentinel.sarif.json
+          ./bin/sentinel-linux blueprint --format markdown --out /tmp/sentinel_report.md
+          python3 -c "
+          import json
+          s = json.load(open('/tmp/sentinel.sarif.json'))
+          assert s['version'] == '2.1.0'
+          assert s['runs'][0]['tool']['driver']['name'] == 'Sentinel-Linux'
+          a = json.load(open('/tmp/sentinel_audit.json'))
+          assert a['cis']['total'] == 20
+          assert a['mounts']['total'] == 5
+          print('CLI & SARIF 2.1.0 VERIFICATION PASSED')
+          "

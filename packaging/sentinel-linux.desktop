@@ -1,0 +1,12 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Sentinel-Linux
+GenericName=Linux Defensive Security Workstation
+Comment=Native Linux Blue-Team GUI (C++20 ELF64 Hardening, Live /proc Forensics, CIS Kernel Baseline, Merkle FIM & sysctl/systemd Blueprints)
+Exec=sentinel-linux gui
+Icon=sentinel-linux
+Terminal=false
+Categories=System;Security;Monitor;Utility;
+Keywords=linux-security;blue-team;defensive;elf64;checksec;cis-benchmark;fim;forensics;hardening;
+StartupNotify=true

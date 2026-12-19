@@ -1,0 +1,11 @@
+native/sentinel-core/*.cpp linguist-language=C++
+native/sentinel-core/*.hpp linguist-language=C++
+sentinel_linux/**/*.py linguist-language=Python
+tests/*.py linguist-language=Python
+bin/sentinel-linux linguist-language=Python
+docs/** linguist-documentation
+packaging/** linguist-documentation
+*.md linguist-documentation
+*.yml linguist-documentation
+*.toml linguist-documentation
+LICENSE linguist-documentation

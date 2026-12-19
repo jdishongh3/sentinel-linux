@@ -1,0 +1,453 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sentinel-Linux — Linux Kernel Defense, C++20 ELF64 &amp; Merkle FIM Desktop Workstation</title>
+  <meta name="description" content="Sentinel-Linux v1.0.0: Real-time defensive Linux PyQt6 desktop workstation backed by a zero-dependency C++20 ELF64, /proc forensics, and RFC 6962 Merkle FIM engine scoring 100/100 (A+)." />
+  <style>
+    :root {
+      --bg: #070d14;
+      --surface: #0d1622;
+      --surface2: #121f30;
+      --border: #1e3148;
+      --text: #e6f0fa;
+      --muted: #8ea6bf;
+      --emerald: #10b981;
+      --emerald-dim: rgba(16, 185, 129, 0.14);
+      --sky: #38bdf8;
+      --sky-dim: rgba(56, 189, 248, 0.14);
+      --amber: #f59e0b;
+      --rose: #f43f5e;
+      --mono: "JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      --sans: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: radial-gradient(circle at 15% 0%, #0e2234 0%, var(--bg) 48%);
+      color: var(--text);
+      font-family: var(--sans);
+      line-height: 1.6;
+      min-height: 100vh;
+    }
+    a { color: var(--sky); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    .nav {
+      position: sticky; top: 0; z-index: 40;
+      background: rgba(7, 13, 20, 0.88);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+    }
+    .nav-inner {
+      max-width: 1200px; margin: 0 auto; padding: 14px 24px;
+      display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 1.05rem; letter-spacing: 0.02em; color: var(--text); }
+    .brand-badge {
+      display: inline-flex; align-items: center; justify-content: center;
+      width: 28px; height: 28px; border-radius: 7px;
+      background: linear-gradient(135deg, #10b981, #0ea5e9);
+      color: #04131c; font-weight: 900; font-family: var(--mono); font-size: 0.85rem;
+    }
+    .nav-links { display: flex; gap: 18px; flex-wrap: wrap; font-size: 0.92rem; font-weight: 600; }
+    .nav-links a { color: var(--muted); padding: 6px 10px; border-radius: 6px; transition: 0.15s; }
+    .nav-links a:hover, .nav-links a.active { color: var(--text); background: var(--surface2); text-decoration: none; }
+    .wrap { max-width: 1200px; margin: 0 auto; padding: 36px 24px 72px; }
+    .hero {
+      padding: 28px 0 24px;
+      display: grid; grid-template-columns: 1.3fr 0.7fr; gap: 28px; align-items: center;
+    }
+    @media (max-width: 900px) { .hero { grid-template-columns: 1fr; } }
+    .pill {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 5px 12px; border-radius: 999px;
+      background: var(--emerald-dim); border: 1px solid rgba(16, 185, 129, 0.35);
+      color: #6ee7b7; font-size: 0.8rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase;
+      margin-bottom: 14px;
+    }
+    h1 { font-size: clamp(2rem, 4vw, 3rem); line-height: 1.12; letter-spacing: -0.02em; margin-bottom: 14px; }
+    .grad { background: linear-gradient(90deg, #34d399, #38bdf8); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+    .lead { color: var(--muted); font-size: 1.04rem; max-width: 68ch; margin-bottom: 22px; }
+    .cta-row { display: flex; gap: 12px; flex-wrap: wrap; }
+    .btn {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 11px 18px; border-radius: 9px; font-weight: 700; font-size: 0.93rem;
+      border: 1px solid var(--border); transition: 0.15s; cursor: pointer;
+    }
+    .btn-primary { background: linear-gradient(135deg, #10b981, #059669); color: #04130f; border-color: #34d399; }
+    .btn-primary:hover { filter: brightness(1.08); text-decoration: none; }
+    .btn-secondary { background: var(--surface2); color: var(--text); }
+    .btn-secondary:hover { border-color: var(--sky); text-decoration: none; }
+    .hero-card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 20px;
+      box-shadow: 0 18px 40px rgba(0,0,0,0.45);
+    }
+    .hero-card h3 { font-size: 0.82rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--sky); margin-bottom: 12px; }
+    .proof-list { list-style: none; display: grid; gap: 10px; font-size: 0.88rem; }
+    .proof-list li { display: flex; justify-content: space-between; gap: 10px; border-bottom: 1px solid rgba(30,49,72,0.7); padding-bottom: 8px; }
+    .proof-list li:last-child { border-bottom: none; padding-bottom: 0; }
+    .proof-val { font-family: var(--mono); color: #6ee7b7; font-weight: 700; text-align: right; }
+
+    .kpi-grid {
+      display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; margin: 18px 0 34px;
+    }
+    @media (max-width: 960px) { .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    .kpi {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 16px;
+    }
+    .kpi-num { font-family: var(--mono); font-size: 1.55rem; font-weight: 800; color: var(--text); }
+    .kpi-num.em { color: #34d399; }
+    .kpi-num.sk { color: #38bdf8; }
+    .kpi-label { font-size: 0.8rem; color: var(--muted); margin-top: 4px; }
+
+    .section { margin-top: 42px; }
+    .section-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap; margin-bottom: 16px; }
+    h2 { font-size: 1.45rem; letter-spacing: -0.01em; }
+    .sub { color: var(--muted); font-size: 0.94rem; }
+
+    /* Interactive PyQt6 Workspace Gallery */
+    .gallery-shell {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 16px;
+      overflow: hidden; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+    }
+    .tab-bar {
+      display: flex; gap: 6px; padding: 12px 14px; background: #0a121c;
+      border-bottom: 1px solid var(--border); overflow-x: auto;
+    }
+    .ws-tab {
+      background: transparent; color: var(--muted); border: 1px solid transparent;
+      padding: 9px 14px; border-radius: 8px; font-weight: 700; font-size: 0.86rem;
+      cursor: pointer; white-space: nowrap; transition: 0.15s; font-family: var(--sans);
+    }
+    .ws-tab:hover { color: var(--text); background: var(--surface2); }
+    .ws-tab.active {
+      background: var(--emerald-dim); color: #6ee7b7; border-color: rgba(16, 185, 129, 0.45);
+    }
+    .gallery-stage { padding: 16px; background: #050a10; }
+    .gallery-stage img {
+      width: 100%; height: auto; display: block; border-radius: 10px;
+      border: 1px solid #223850;
+    }
+    .gallery-caption {
+      display: grid; grid-template-columns: 1.4fr 1fr; gap: 18px;
+      padding: 18px 20px; border-top: 1px solid var(--border); background: var(--surface);
+    }
+    @media (max-width: 820px) { .gallery-caption { grid-template-columns: 1fr; } }
+    .cap-title { font-size: 1.05rem; font-weight: 800; color: var(--text); margin-bottom: 6px; }
+    .cap-desc { color: var(--muted); font-size: 0.91rem; }
+    .cap-tags { display: flex; flex-wrap: wrap; gap: 8px; align-content: flex-start; justify-content: flex-end; }
+    @media (max-width: 820px) { .cap-tags { justify-content: flex-start; } }
+    .tag {
+      font-family: var(--mono); font-size: 0.76rem; padding: 4px 10px; border-radius: 6px;
+      background: var(--surface2); border: 1px solid var(--border); color: #93c5fd;
+    }
+
+    .card-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+    @media (max-width: 900px) { .card-grid { grid-template-columns: 1fr; } }
+    .card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 20px;
+    }
+    .card h3 { font-size: 1rem; margin-bottom: 8px; color: #e2f1ff; }
+    .card p { font-size: 0.9rem; color: var(--muted); }
+    .svg-box {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 18px;
+    }
+    pre {
+      background: #060b11; border: 1px solid var(--border); border-radius: 12px;
+      padding: 16px 18px; overflow-x: auto; font-family: var(--mono); font-size: 0.85rem;
+      color: #cfe4ff; line-height: 1.55;
+    }
+    footer {
+      margin-top: 56px; padding-top: 24px; border-top: 1px solid var(--border);
+      display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px;
+      font-size: 0.86rem; color: var(--muted);
+    }
+  </style>
+</head>
+<body>
+  <nav class="nav">
+    <div class="nav-inner">
+      <div class="brand">
+        <span class="brand-badge">SL</span>
+        <span>Sentinel-Linux <span style="color:var(--muted);font-weight:500;">v1.0.0</span></span>
+      </div>
+      <div class="nav-links">
+        <a class="active" href="./index.html">GUI Showcase</a>
+        <a href="./hardening-lab.html">Interactive Hardening Lab</a>
+        <a href="./report.html">Verification Report</a>
+        <a href="https://github.com/jdishongh3/sentinel-linux">GitHub Repo</a>
+        <a href="https://github.com/jdishongh3">@jdishongh3</a>
+      </div>
+    </div>
+  </nav>
+
+  <main class="wrap">
+    <section class="hero">
+      <div>
+        <div class="pill">Layer 20 • Strictly Defensive Linux Blue-Team Workstation</div>
+        <h1>Real-Time <span class="grad">Linux Kernel Defense</span>, C++20 ELF64 &amp; Merkle FIM Workstation</h1>
+        <p class="lead">
+          Native 6-workspace Linux <strong>PyQt6</strong> desktop GUI and headless CLI backed by a zero-dependency,
+          self-hardened <strong>C++20 shared engine (<code>libsentinel_core.so</code>, 205 KB)</strong> performing zero-subprocess
+          ELF64 binary auditing, live <code>/proc</code> forensics, <code>/proc/net</code> listener attribution,
+          20-control CIS kernel checks, and RFC 6962 Merkle File Integrity Monitoring.
+        </p>
+        <div class="cta-row">
+          <a class="btn btn-primary" href="./hardening-lab.html">Launch Interactive CIS &amp; systemd Lab →</a>
+          <a class="btn btn-secondary" href="./report.html">View GCC/Clang ASan+UBSan Report</a>
+          <a class="btn btn-secondary" href="https://github.com/jdishongh3/sentinel-linux">Source on GitHub</a>
+        </div>
+      </div>
+
+      <aside class="hero-card">
+        <h3>Native Engine Proof Summary</h3>
+        <ul class="proof-list">
+          <li><span>Self-Audit (<code>libsentinel_core.so</code>)</span><span class="proof-val">100/100 (A+ CET)</span></li>
+          <li><span>GCC 16.2 ASan + UBSan</span><span class="proof-val">6/6 PASS (0 errors)</span></li>
+          <li><span>Clang 21.1.8 ASan + UBSan</span><span class="proof-val">6/6 PASS (0 errors)</span></li>
+          <li><span>PyQt6 6-Workspace GUI Suite</span><span class="proof-val">5/5 PASS (0.86 s)</span></li>
+          <li><span>Subprocess Executions</span><span class="proof-val">0 (Direct Kernel VFS)</span></li>
+          <li><span>Host Mutation Policy</span><span class="proof-val">Read-Only + Export</span></li>
+        </ul>
+      </aside>
+    </section>
+
+    <section class="kpi-grid" aria-label="Verified Benchmarks">
+      <div class="kpi">
+        <div class="kpi-num em">100 / 100</div>
+        <div class="kpi-label">ELF64 Self-Audit (A+ · CET IBT &amp; SHSTK)</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-num sk">27.9 ms</div>
+        <div class="kpi-label">120 <code>/usr/bin</code> ELF64 Binaries (~4.3k/s)</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-num sk">47.8 ms</div>
+        <div class="kpi-label">174 Live Userland <code>/proc</code> Processes</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-num em">4 / 4</div>
+        <div class="kpi-label">RFC 6962 Merkle FIM Drift Classes</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-num">205 KB</div>
+        <div class="kpi-label">Zero-Dep Hardened C++20 Shared Core</div>
+      </div>
+    </section>
+
+    <section class="section" id="gui-gallery">
+      <div class="section-head">
+        <div>
+          <h2>Live Native Linux PyQt6 Desktop Workstation (5 Captured Workspaces)</h2>
+          <p class="sub">Switch tabs to inspect real <code>1520×920</code> captures rendered live on <code>Linux 7.2.15+kali-amd64</code>.</p>
+        </div>
+      </div>
+
+      <div class="gallery-shell">
+        <div class="tab-bar" role="tablist" aria-label="Sentinel-Linux Workspaces">
+          <button class="ws-tab active" role="tab" aria-selected="true" data-ws="ws1">1. Defense Command</button>
+          <button class="ws-tab" role="tab" aria-selected="false" data-ws="ws2">2. /proc Forensics</button>
+          <button class="ws-tab" role="tab" aria-selected="false" data-ws="ws3">3. ELF64 Fleet</button>
+          <button class="ws-tab" role="tab" aria-selected="false" data-ws="ws4">4. Sockets &amp; Mounts</button>
+          <button class="ws-tab" role="tab" aria-selected="false" data-ws="ws5">5. Merkle FIM Drift</button>
+        </div>
+
+        <div class="gallery-stage">
+          <img id="ws-img" src="./screenshots/ws1_defense_command.png" alt="Sentinel-Linux Workspace 1 — Defense Command Center" />
+        </div>
+
+        <div class="gallery-caption">
+          <div>
+            <div class="cap-title" id="ws-title">Workspace 1: Defense Command Center</div>
+            <p class="cap-desc" id="ws-desc">
+              Real-time blue-team command view featuring four custom HiDPI QPainter defense score rings (Overall 74%, CIS Kernel 70%, ELF64 Fleet 90%, Mounts 40%), an 8-control ELF64 mitigation matrix across 120 /usr/bin binaries, and a 20-control CIS sysctl + Linux Security Module inspection table.
+            </p>
+          </div>
+          <div class="cap-tags" id="ws-tags">
+            <span class="tag">QPainter Score Rings</span>
+            <span class="tag">20 CIS Kernel Controls</span>
+            <span class="tag">LSM: Landlock+AppArmor</span>
+            <span class="tag">120 ELF64 Fleet</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="section-head">
+        <div>
+          <h2>Dual-Core Zero-Subprocess Defensive Architecture</h2>
+          <p class="sub">Direct ELF64 binary parsing, kernel VFS telemetry, and RFC 6962 cryptographic integrity bridged over a hardened C++20 C ABI.</p>
+        </div>
+      </div>
+      <div class="svg-box">
+        <svg viewBox="0 0 1120 270" style="width:100%;height:auto;display:block;" role="img" aria-label="Sentinel-Linux Dual-Core Architecture Diagram">
+          <defs>
+            <linearGradient id="gEm" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#10b981" stop-opacity="0.25"/>
+              <stop offset="100%" stop-color="#0ea5e9" stop-opacity="0.12"/>
+            </linearGradient>
+            <linearGradient id="gSk" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.22"/>
+              <stop offset="100%" stop-color="#1e3a8a" stop-opacity="0.14"/>
+            </linearGradient>
+            <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8"/>
+            </marker>
+          </defs>
+
+          <!-- Box 1: Linux Host -->
+          <rect x="16" y="28" width="240" height="214" rx="12" fill="#0d1622" stroke="#243b55" stroke-width="1.5"/>
+          <text x="34" y="56" fill="#38bdf8" font-family="monospace" font-size="12" font-weight="700">1. LINUX VFS (READ-ONLY)</text>
+          <text x="34" y="84" fill="#e6f0fa" font-family="monospace" font-size="12">/proc/[pid]/status,maps,exe</text>
+          <text x="34" y="108" fill="#e6f0fa" font-family="monospace" font-size="12">/proc/net/{tcp,tcp6,udp,udp6}</text>
+          <text x="34" y="132" fill="#e6f0fa" font-family="monospace" font-size="12">/usr/bin/* (Raw ELF64)</text>
+          <text x="34" y="156" fill="#e6f0fa" font-family="monospace" font-size="12">/proc/sys/* &amp; /proc/mounts</text>
+          <text x="34" y="180" fill="#e6f0fa" font-family="monospace" font-size="12">/sys/kernel/security/lsm</text>
+          <rect x="34" y="198" width="204" height="28" rx="6" fill="rgba(16,185,129,0.14)" stroke="#10b981" stroke-width="1"/>
+          <text x="136" y="216" text-anchor="middle" fill="#6ee7b7" font-family="monospace" font-size="11" font-weight="700">0 Subprocesses · O_RDONLY</text>
+
+          <line x1="256" y1="135" x2="310" y2="135" stroke="#38bdf8" stroke-width="2" marker-end="url(#arr)"/>
+
+          <!-- Box 2: C++20 Core -->
+          <rect x="314" y="18" width="368" height="234" rx="12" fill="url(#gEm)" stroke="#10b981" stroke-width="1.8"/>
+          <text x="334" y="46" fill="#6ee7b7" font-family="monospace" font-size="12" font-weight="700">2. HARDENED C++20 CORE (libsentinel_core.so)</text>
+          <rect x="334" y="60" width="328" height="36" rx="7" fill="#09131d" stroke="#1f3b4d"/>
+          <text x="346" y="82" fill="#e6f0fa" font-family="monospace" font-size="11.5">elf_auditor.cpp — PT_DYNAMIC + PT_GNU_PROPERTY (CET)</text>
+          <rect x="334" y="104" width="328" height="36" rx="7" fill="#09131d" stroke="#1f3b4d"/>
+          <text x="346" y="126" fill="#e6f0fa" font-family="monospace" font-size="11.5">proc_net_fs.cpp — Seccomp, RWX, CapEff, Socket PID</text>
+          <rect x="334" y="148" width="328" height="36" rx="7" fill="#09131d" stroke="#1f3b4d"/>
+          <text x="346" y="170" fill="#e6f0fa" font-family="monospace" font-size="11.5">sha256_merkle.hpp — FIPS 180-4 + RFC 6962 FIM</text>
+          <text x="334" y="206" fill="#a7f3d0" font-family="monospace" font-size="11">Self-Audit: 100/100 (A+) · PIE · Full RELRO · FORTIFY=3</text>
+          <text x="334" y="226" fill="#a7f3d0" font-family="monospace" font-size="11">Intel CET IBT+SHSTK · GCC 16 + Clang 21 ASan/UBSan Clean</text>
+
+          <line x1="682" y1="135" x2="736" y2="135" stroke="#38bdf8" stroke-width="2" marker-end="url(#arr)"/>
+
+          <!-- Box 3: PyQt6 + Blueprints -->
+          <rect x="740" y="28" width="364" height="214" rx="12" fill="url(#gSk)" stroke="#38bdf8" stroke-width="1.5"/>
+          <text x="760" y="56" fill="#7dd3fc" font-family="monospace" font-size="12" font-weight="700">3. PYQT6 WORKSTATION &amp; EXPORTERS</text>
+          <text x="760" y="84" fill="#e6f0fa" font-family="sans-serif" font-size="12.5" font-weight="600">• 6-Workspace Linux SOC Desktop GUI</text>
+          <text x="760" y="108" fill="#e6f0fa" font-family="sans-serif" font-size="12.5" font-weight="600">• 20 CIS Kernel Controls + 5 Mount Checks</text>
+          <text x="760" y="132" fill="#e6f0fa" font-family="sans-serif" font-size="12.5" font-weight="600">• 99-sentinel-hardening.conf (sysctl)</text>
+          <text x="760" y="156" fill="#e6f0fa" font-family="sans-serif" font-size="12.5" font-weight="600">• 10-sentinel-sandbox.conf (systemd)</text>
+          <text x="760" y="180" fill="#e6f0fa" font-family="sans-serif" font-size="12.5" font-weight="600">• SARIF 2.1.0 + Executive Markdown + CLI</text>
+          <rect x="760" y="198" width="324" height="28" rx="6" fill="rgba(56,189,248,0.14)" stroke="#38bdf8" stroke-width="1"/>
+          <text x="922" y="216" text-anchor="middle" fill="#bae6fd" font-family="monospace" font-size="11" font-weight="700">ctypes JSON C ABI · .desktop Launcher</text>
+        </svg>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="card-grid">
+        <div class="card">
+          <h3>Exact ELF64 &amp; Intel CET Parsing</h3>
+          <p>Directly maps <code>Elf64_Ehdr</code>, <code>PT_LOAD</code>, <code>PT_DYNAMIC</code>, <code>PT_GNU_RELRO</code>, <code>PT_GNU_STACK</code>, and 8-byte aligned <code>PT_GNU_PROPERTY</code> notes to detect PIE, NX, Full RELRO, Stack Canaries, <code>_FORTIFY_SOURCE</code>, RWX segments, <code>RPATH/RUNPATH</code>, and Intel CET <code>IBT</code>/<code>SHSTK</code>.</p>
+        </div>
+        <div class="card">
+          <h3>RFC 6962 Domain-Separated FIM</h3>
+          <p>Implements NIST FIPS 180-4 SHA-256 and RFC 6962 domain-separated binary Merkle trees (<code>0x00</code> leaf prefix, <code>0x01</code> internal prefix) binding relative path, octal permissions, size, and SHA-256 content hash so single-bit tampering or mode drift immediately changes the root.</p>
+        </div>
+        <div class="card">
+          <h3>Export-Only Remediation Blueprints</h3>
+          <p>Never alters live system files silently. Generates auditable <code>/etc/sysctl.d/99-sentinel-hardening.conf</code> files, strict <code>systemd</code> unit sandboxes (<code>DynamicUser</code>, <code>MemoryDenyWriteExecute</code>, <code>SystemCallFilter</code>), and GitHub-ready <code>SARIF 2.1.0</code> reports.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="section-head">
+        <div>
+          <h2>One-Command Linux Desktop Install &amp; CLI</h2>
+          <p class="sub">Compiles the hardened C++20 shared core, verifies ASan/UBSan self-tests, and installs the freedesktop.org desktop entry.</p>
+        </div>
+      </div>
+      <pre>git clone https://github.com/jdishongh3/sentinel-linux.git &amp;&amp; cd sentinel-linux
+./install.sh
+sentinel-linux gui                           # Launch 6-workspace PyQt6 desktop workstation
+./bin/sentinel-linux elf native/sentinel-core # Verify 100/100 (A+) CET self-audit
+./bin/sentinel-linux fim-demo                 # Run safe isolated 4-event Merkle FIM drift demo
+./bin/sentinel-linux blueprint --format sarif --out sentinel.sarif.json</pre>
+    </section>
+
+    <footer>
+      <div>Built by <strong>Jacob William Dishongh</strong> (<a href="https://github.com/jdishongh3">@jdishongh3</a>) — Layer 20 of the 22-Layer Vertical Security Architecture.</div>
+      <div>MIT License · 100% Defensive Linux Blue-Team Engineering · Zero External CDNs</div>
+    </footer>
+  </main>
+
+  <script>
+    (function () {
+      const WORKSPACES = {
+        ws1: {
+          img: "./screenshots/ws1_defense_command.png",
+          alt: "Sentinel-Linux Workspace 1 — Defense Command Center",
+          title: "Workspace 1: Defense Command Center",
+          desc: "Real-time blue-team command view featuring four custom HiDPI QPainter defense score rings (Overall 74%, CIS Kernel 70%, ELF64 Fleet 90%, Mounts 40%), an 8-control ELF64 mitigation matrix across 120 /usr/bin binaries, and a 20-control CIS sysctl + Linux Security Module inspection table.",
+          tags: ["QPainter Score Rings", "20 CIS Kernel Controls", "LSM: Landlock+AppArmor", "120 ELF64 Fleet"]
+        },
+        ws2: {
+          img: "./screenshots/ws2_proc_forensics.png",
+          alt: "Sentinel-Linux Workspace 2 — Live /proc Process Forensics",
+          title: "Workspace 2: Live /proc Userland Process Forensics",
+          desc: "Inspects every userland process directly from /proc/[pid]/{status,maps,exe} in ~47 ms (skipping kernel kthreadd children), flagging Seccomp confinement, NoNewPrivs, CapEff bitmasks, live rwxp memory pages, and deleted or memfd executables with deterministic 0–100 risk scoring.",
+          tags: ["Seccomp & NoNewPrivs", "Live rwxp Detection", "CapEff Decoding", "0 Deleted/Memfd"]
+        },
+        ws3: {
+          img: "./screenshots/ws3_elf_fleet.png",
+          alt: "Sentinel-Linux Workspace 3 — ELF64 Binary Hardening Fleet Auditor",
+          title: "Workspace 3: Native C++20 ELF64 Binary Hardening Fleet Auditor",
+          desc: "Zero-subprocess ELF64 parser evaluating 120 /usr/bin binaries in 27.9 ms (~4,298 binaries/sec) across PIE, NX, Full RELRO, Stack Canaries, FORTIFY_SOURCE, 0 RWX segments, Intel CET IBT/SHSTK, and Safe RPATH — plus one-click 100/100 (A+) self-audit of libsentinel_core.so.",
+          tags: ["120 Binaries / 27.9 ms", "PT_GNU_PROPERTY CET", "No readelf Subprocess", "Self-Audit 100/100 A+"]
+        },
+        ws4: {
+          img: "./screenshots/ws4_sockets_mounts.png",
+          alt: "Sentinel-Linux Workspace 4 — Listening Sockets, Mount Hardening & Persistence Triage",
+          title: "Workspace 4: Listening Sockets, Mount Hardening & Persistence Triage",
+          desc: "Correlates /proc/net/{tcp,tcp6,udp,udp6} listeners to owning PIDs via /proc/[pid]/fd socket inodes, audits /proc/mounts for CIS noexec/nosuid/nodev flags, and runs read-only checks on /etc/ld.so.preload, /etc/cron.d, custom systemd units, ~/.ssh/authorized_keys, and /usr/bin SUID binaries.",
+          tags: ["/proc/net PID Attribution", "Wildcard Exposure Flag", "CIS /proc/mounts", "ld.so.preload & SUID"]
+        },
+        ws5: {
+          img: "./screenshots/ws5_merkle_fim.png",
+          alt: "Sentinel-Linux Workspace 5 — RFC 6962 Merkle FIM Drift Detection",
+          title: "Workspace 5: RFC 6962 Merkle FIM & Isolated Drift Sandbox",
+          desc: "Computes from-scratch FIPS 180-4 SHA-256 and RFC 6962 domain-separated binary Merkle trees over critical Linux directories (/etc/ssh, /etc/pam.d, custom paths), with an isolated ephemeral /tmp tamper simulator proving detection of CONTENT_MODIFIED, PERM_DRIFT, ADDED, and DELETED events.",
+          tags: ["FIPS 180-4 SHA-256", "RFC 6962 Merkle Tree", "4/4 Drift Classes", "Safe /tmp Sandbox"]
+        }
+      };
+
+      const imgEl = document.getElementById("ws-img");
+      const titleEl = document.getElementById("ws-title");
+      const descEl = document.getElementById("ws-desc");
+      const tagsEl = document.getElementById("ws-tags");
+      const buttons = document.querySelectorAll(".ws-tab");
+
+      function selectWorkspace(key) {
+        const ws = WORKSPACES[key];
+        if (!ws) return;
+        imgEl.src = ws.img;
+        imgEl.alt = ws.alt;
+        titleEl.textContent = ws.title;
+        descEl.textContent = ws.desc;
+        tagsEl.innerHTML = "";
+        ws.tags.forEach(function (t) {
+          const span = document.createElement("span");
+          span.className = "tag";
+          span.textContent = t;
+          tagsEl.appendChild(span);
+        });
+        buttons.forEach(function (btn) {
+          const isAct = btn.getAttribute("data-ws") === key;
+          btn.classList.toggle("active", isAct);
+          btn.setAttribute("aria-selected", isAct ? "true" : "false");
+        });
+      }
+
+      buttons.forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          selectWorkspace(btn.getAttribute("data-ws"));
+        });
+      });
+    })();
+  </script>
+</body>
+</html>

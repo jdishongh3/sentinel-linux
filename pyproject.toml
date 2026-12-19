@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "sentinel-linux"
+version = "1.0.0"
+description = "Defensive Linux Kernel Hardening, Native C++20 ELF64 Binary Auditing, Live /proc Forensics & Merkle FIM PyQt6 Desktop Workstation."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "Jacob William Dishongh" }]
+dependencies = [
+    "PyQt6>=6.5",
+]
+
+[project.scripts]
+sentinel-linux = "sentinel_linux.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["sentinel_linux*"]

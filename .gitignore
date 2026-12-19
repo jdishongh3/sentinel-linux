@@ -1,0 +1,15 @@
+native/sentinel-core/libsentinel_core.so
+native/sentinel-core/test_core_san
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.DS_Store
+*.sarif.json

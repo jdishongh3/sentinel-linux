@@ -1,0 +1,703 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sentinel-Linux — Interactive CIS Kernel, Mount &amp; systemd Hardening Lab</title>
+  <meta name="description" content="Interactive Linux defense score simulator and live blueprint generator for /etc/sysctl.d, systemd sandboxing drop-ins, /etc/fstab mounts, and SARIF 2.1.0." />
+  <style>
+    :root {
+      --bg: #070d14;
+      --surface: #0d1622;
+      --surface2: #121f30;
+      --border: #1e3148;
+      --text: #e6f0fa;
+      --muted: #8ea6bf;
+      --emerald: #10b981;
+      --sky: #38bdf8;
+      --amber: #f59e0b;
+      --rose: #f43f5e;
+      --mono: "JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      --sans: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: radial-gradient(circle at 12% 0%, #0e2234 0%, var(--bg) 52%);
+      color: var(--text);
+      font-family: var(--sans);
+      line-height: 1.55;
+      min-height: 100vh;
+    }
+    a { color: var(--sky); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    .nav {
+      position: sticky; top: 0; z-index: 40;
+      background: rgba(7, 13, 20, 0.9);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+    }
+    .nav-inner {
+      max-width: 1260px; margin: 0 auto; padding: 14px 24px;
+      display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 1.05rem; color: var(--text); }
+    .brand-badge {
+      display: inline-flex; align-items: center; justify-content: center;
+      width: 28px; height: 28px; border-radius: 7px;
+      background: linear-gradient(135deg, #10b981, #0ea5e9);
+      color: #04131c; font-weight: 900; font-family: var(--mono); font-size: 0.85rem;
+    }
+    .nav-links { display: flex; gap: 18px; flex-wrap: wrap; font-size: 0.92rem; font-weight: 600; }
+    .nav-links a { color: var(--muted); padding: 6px 10px; border-radius: 6px; }
+    .nav-links a:hover, .nav-links a.active { color: var(--text); background: var(--surface2); text-decoration: none; }
+
+    .wrap { max-width: 1260px; margin: 0 auto; padding: 28px 24px 64px; }
+    .header-row { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap; margin-bottom: 20px; }
+    h1 { font-size: clamp(1.6rem, 3vw, 2.25rem); letter-spacing: -0.02em; }
+    .sub { color: var(--muted); font-size: 0.93rem; max-width: 72ch; margin-top: 6px; }
+    .preset-bar { display: flex; gap: 8px; flex-wrap: wrap; }
+    .preset-btn {
+      background: var(--surface2); color: var(--text); border: 1px solid var(--border);
+      padding: 8px 13px; border-radius: 8px; font-weight: 700; font-size: 0.82rem; cursor: pointer;
+    }
+    .preset-btn:hover { border-color: var(--sky); }
+    .preset-btn.em { background: rgba(16,185,129,0.16); border-color: rgba(16,185,129,0.5); color: #6ee7b7; }
+
+    .score-strip {
+      display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-bottom: 22px;
+    }
+    @media (max-width: 900px) { .score-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    .ring-card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
+      padding: 16px; display: flex; align-items: center; gap: 14px;
+    }
+    .ring-meta h3 { font-size: 0.84rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+    .ring-meta .val { font-family: var(--mono); font-size: 1.35rem; font-weight: 800; margin-top: 2px; }
+    .ring-meta .detail { font-size: 0.78rem; color: var(--muted); margin-top: 2px; }
+
+    .lab-grid { display: grid; grid-template-columns: 1.08fr 0.92fr; gap: 20px; align-items: start; }
+    @media (max-width: 1020px) { .lab-grid { grid-template-columns: 1fr; } }
+    .panel {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 14px; overflow: hidden;
+    }
+    .panel-head {
+      padding: 14px 18px; background: #0a121c; border-bottom: 1px solid var(--border);
+      display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;
+    }
+    .panel-head h2 { font-size: 1rem; letter-spacing: 0.01em; }
+    .panel-body { padding: 14px 18px; }
+
+    .ctrl-tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+    .tab-btn {
+      background: transparent; color: var(--muted); border: 1px solid transparent;
+      padding: 6px 11px; border-radius: 7px; font-size: 0.82rem; font-weight: 700; cursor: pointer;
+    }
+    .tab-btn.active { background: rgba(56,189,248,0.16); color: #7dd3fc; border-color: rgba(56,189,248,0.4); }
+
+    .control-list { display: grid; gap: 8px; max-height: 540px; overflow-y: auto; padding-right: 4px; }
+    .ctrl-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      padding: 10px 12px; border-radius: 9px; background: var(--surface2);
+      border: 1px solid var(--border);
+    }
+    .ctrl-row.pass { border-left: 3px solid var(--emerald); }
+    .ctrl-row.fail { border-left: 3px solid var(--rose); }
+    .ctrl-info { min-width: 0; }
+    .ctrl-id { font-family: var(--mono); font-size: 0.74rem; color: var(--sky); font-weight: 700; }
+    .ctrl-key { font-family: var(--mono); font-size: 0.84rem; color: var(--text); word-break: break-all; }
+    .ctrl-sub { font-size: 0.77rem; color: var(--muted); }
+
+    .toggle {
+      position: relative; display: inline-flex; align-items: center; cursor: pointer; flex-shrink: 0;
+    }
+    .toggle input { opacity: 0; width: 0; height: 0; }
+    .slider {
+      width: 42px; height: 24px; background: #26384d; border-radius: 999px;
+      position: relative; transition: 0.18s; border: 1px solid #35506d;
+    }
+    .slider::after {
+      content: ""; position: absolute; top: 2px; left: 2px; width: 18px; height: 18px;
+      border-radius: 50%; background: #e6f0fa; transition: 0.18s;
+    }
+    .toggle input:checked + .slider { background: #059669; border-color: #34d399; }
+    .toggle input:checked + .slider::after { transform: translateX(18px); }
+
+    .slider-box {
+      margin-top: 12px; padding: 12px; border-radius: 9px; background: var(--surface2); border: 1px solid var(--border);
+      display: flex; justify-content: space-between; align-items: center; gap: 14px; flex-wrap: wrap;
+    }
+    .slider-box label { font-size: 0.84rem; font-weight: 600; }
+    .slider-box input[type="range"] { width: 180px; accent-color: #10b981; }
+    .svc-input {
+      background: #081019; color: var(--text); border: 1px solid var(--border);
+      border-radius: 7px; padding: 6px 10px; font-family: var(--mono); font-size: 0.82rem; width: 230px;
+    }
+
+    .code-area {
+      background: #060b11; color: #d0e5ff; font-family: var(--mono); font-size: 0.8rem;
+      line-height: 1.55; padding: 16px; border-radius: 10px; border: 1px solid var(--border);
+      min-height: 495px; max-height: 560px; overflow: auto; white-space: pre;
+    }
+    .copy-btn {
+      background: rgba(16,185,129,0.16); color: #6ee7b7; border: 1px solid rgba(16,185,129,0.45);
+      padding: 6px 12px; border-radius: 7px; font-weight: 700; font-size: 0.8rem; cursor: pointer;
+    }
+    .copy-btn:hover { background: rgba(16,185,129,0.28); }
+    .hidden { display: none !important; }
+    footer {
+      margin-top: 40px; padding-top: 20px; border-top: 1px solid var(--border);
+      display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px;
+      font-size: 0.85rem; color: var(--muted);
+    }
+  </style>
+</head>
+<body>
+  <nav class="nav">
+    <div class="nav-inner">
+      <div class="brand">
+        <span class="brand-badge">SL</span>
+        <span>Sentinel-Linux <span style="color:var(--muted);font-weight:500;">Hardening Lab</span></span>
+      </div>
+      <div class="nav-links">
+        <a href="./index.html">GUI Showcase</a>
+        <a class="active" href="./hardening-lab.html">Interactive Hardening Lab</a>
+        <a href="./report.html">Verification Report</a>
+        <a href="https://github.com/jdishongh3/sentinel-linux">GitHub Repo</a>
+      </div>
+    </div>
+  </nav>
+
+  <main class="wrap">
+    <div class="header-row">
+      <div>
+        <h1>Interactive CIS Kernel, Mount &amp; <code>systemd</code> Blueprint Simulator</h1>
+        <p class="sub">
+          Toggle any of Sentinel-Linux's 20 CIS kernel controls, 5 CIS mountpoints, wildcard socket exposure, or 14 <code>systemd</code> sandboxing directives. Watch the exact composite Linux Defense Score update in real time and synthesize ready-to-review hardening blueprints.
+        </p>
+      </div>
+      <div class="preset-bar">
+        <button class="preset-btn" id="preset-baseline" type="button">Baseline Host (73%)</button>
+        <button class="preset-btn" id="preset-prod" type="button">Production Server (96%)</button>
+        <button class="preset-btn em" id="preset-max" type="button">Zero-Trust CIS Lockdown (100%)</button>
+      </div>
+    </div>
+
+    <section class="score-strip" aria-label="Live Defense Scores">
+      <div class="ring-card">
+        <svg viewBox="0 0 80 80" style="width:68px;height:68px;flex-shrink:0;" aria-hidden="true">
+          <circle cx="40" cy="40" r="32" fill="none" stroke="#1e3148" stroke-width="7"/>
+          <circle id="ring-overall" cx="40" cy="40" r="32" fill="none" stroke="#10b981" stroke-width="7" stroke-linecap="round" transform="rotate(-90 40 40)" stroke-dasharray="201.06" stroke-dashoffset="54"/>
+        </svg>
+        <div class="ring-meta">
+          <h3>Overall Defense</h3>
+          <div class="val" id="val-overall">73%</div>
+          <div class="detail" id="det-overall">Weighted Composite</div>
+        </div>
+      </div>
+
+      <div class="ring-card">
+        <svg viewBox="0 0 80 80" style="width:68px;height:68px;flex-shrink:0;" aria-hidden="true">
+          <circle cx="40" cy="40" r="32" fill="none" stroke="#1e3148" stroke-width="7"/>
+          <circle id="ring-cis" cx="40" cy="40" r="32" fill="none" stroke="#38bdf8" stroke-width="7" stroke-linecap="round" transform="rotate(-90 40 40)" stroke-dasharray="201.06" stroke-dashoffset="60"/>
+        </svg>
+        <div class="ring-meta">
+          <h3>CIS Kernel</h3>
+          <div class="val" id="val-cis">70%</div>
+          <div class="detail" id="det-cis">14 / 20 passing</div>
+        </div>
+      </div>
+
+      <div class="ring-card">
+        <svg viewBox="0 0 80 80" style="width:68px;height:68px;flex-shrink:0;" aria-hidden="true">
+          <circle cx="40" cy="40" r="32" fill="none" stroke="#1e3148" stroke-width="7"/>
+          <circle id="ring-mounts" cx="40" cy="40" r="32" fill="none" stroke="#f59e0b" stroke-width="7" stroke-linecap="round" transform="rotate(-90 40 40)" stroke-dasharray="201.06" stroke-dashoffset="120"/>
+        </svg>
+        <div class="ring-meta">
+          <h3>Mount Hardening</h3>
+          <div class="val" id="val-mounts">40%</div>
+          <div class="detail" id="det-mounts">2 / 5 hardened</div>
+        </div>
+      </div>
+
+      <div class="ring-card">
+        <svg viewBox="0 0 80 80" style="width:68px;height:68px;flex-shrink:0;" aria-hidden="true">
+          <circle cx="40" cy="40" r="32" fill="none" stroke="#1e3148" stroke-width="7"/>
+          <circle id="ring-sysd" cx="40" cy="40" r="32" fill="none" stroke="#10b981" stroke-width="7" stroke-linecap="round" transform="rotate(-90 40 40)" stroke-dasharray="201.06" stroke-dashoffset="10"/>
+        </svg>
+        <div class="ring-meta">
+          <h3>systemd Exposure</h3>
+          <div class="val" id="val-sysd">0.8 / 10</div>
+          <div class="detail" id="det-sysd">SAFE (14/14 guards)</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="lab-grid">
+      <!-- Left: Interactive Controls -->
+      <div class="panel">
+        <div class="panel-head">
+          <h2>Host Posture Controls</h2>
+          <div class="ctrl-tabs" role="tablist">
+            <button class="tab-btn active" data-ctab="cis" type="button">CIS Kernel (20)</button>
+            <button class="tab-btn" data-ctab="mounts" type="button">Mounts &amp; Sockets</button>
+            <button class="tab-btn" data-ctab="systemd" type="button">systemd Sandbox (14)</button>
+          </div>
+        </div>
+        <div class="panel-body">
+          <div id="pane-cis" class="control-list"></div>
+          <div id="pane-mounts" class="hidden">
+            <div id="mount-list" class="control-list"></div>
+            <div class="slider-box">
+              <label for="wildcard-slider">Wildcard Listening Sockets (<code>0.0.0.0</code> / <code>::</code>): <strong id="wildcard-label" style="color:#38bdf8;font-family:var(--mono);">2</strong></label>
+              <input id="wildcard-slider" type="range" min="0" max="6" value="2" />
+            </div>
+            <div class="slider-box">
+              <label for="elf-slider">ELF64 Fleet Average Score: <strong id="elf-label" style="color:#34d399;font-family:var(--mono);">90%</strong></label>
+              <input id="elf-slider" type="range" min="50" max="100" value="90" />
+            </div>
+          </div>
+          <div id="pane-systemd" class="hidden">
+            <div class="slider-box" style="margin-top:0;margin-bottom:12px;">
+              <label for="svc-name">Target Unit Name:</label>
+              <input id="svc-name" class="svc-input" type="text" value="enterprise-agent.service" />
+            </div>
+            <div id="systemd-list" class="control-list"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right: Live Synthesized Blueprints -->
+      <div class="panel">
+        <div class="panel-head">
+          <div class="ctrl-tabs" role="tablist">
+            <button class="tab-btn active" data-otab="sysctl" type="button">sysctl Drop-In</button>
+            <button class="tab-btn" data-otab="systemd" type="button">systemd Sandbox</button>
+            <button class="tab-btn" data-otab="fstab" type="button">/etc/fstab Mounts</button>
+            <button class="tab-btn" data-otab="sarif" type="button">SARIF 2.1.0</button>
+          </div>
+          <button class="copy-btn" id="copy-btn" type="button">Copy Blueprint</button>
+        </div>
+        <div class="panel-body">
+          <pre id="blueprint-out" class="code-area"></pre>
+        </div>
+      </div>
+    </section>
+
+    <footer>
+      <div>100% client-side deterministic blueprint synthesis matching <code>sentinel_linux/cis_auditor.py</code> &amp; <code>remediation.py</code>.</div>
+      <div><a href="./index.html">← Back to Sentinel-Linux Showcase</a> · <a href="./report.html">Verification Report →</a></div>
+    </footer>
+  </main>
+
+  <script>
+    (function () {
+      const CIRC = 2 * Math.PI * 32;
+
+      const CIS_DATA = [
+        { id: "CIS-1.5.1", cat: "Memory", key: "kernel.randomize_va_space", target: "2 (Full ASLR)", line: "kernel.randomize_va_space = 2", baseline: true },
+        { id: "CIS-1.5.2", cat: "Process", key: "kernel.yama.ptrace_scope", target: ">= 1 (Restricted ptrace)", line: "kernel.yama.ptrace_scope = 2", baseline: false },
+        { id: "CIS-1.5.3", cat: "Kernel", key: "kernel.kptr_restrict", target: ">= 1 (Hide kernel pointers)", line: "kernel.kptr_restrict = 2", baseline: false },
+        { id: "CIS-1.5.4", cat: "Kernel", key: "kernel.dmesg_restrict", target: "1 (Restrict dmesg)", line: "kernel.dmesg_restrict = 1", baseline: true },
+        { id: "CIS-1.5.5", cat: "eBPF", key: "kernel.unprivileged_bpf_disabled", target: ">= 1 (Block unpriv eBPF)", line: "kernel.unprivileged_bpf_disabled = 1", baseline: true },
+        { id: "CIS-1.5.6", cat: "JIT", key: "net.core.bpf_jit_harden", target: "2 (Harden BPF JIT)", line: "net.core.bpf_jit_harden = 2", baseline: false },
+        { id: "CIS-1.5.7", cat: "Kernel", key: "kernel.perf_event_paranoid", target: ">= 2 (Restrict perf)", line: "kernel.perf_event_paranoid = 3", baseline: true },
+        { id: "CIS-1.5.8", cat: "Kernel", key: "kernel.kexec_load_disabled", target: "1 (Disable kexec)", line: "kernel.kexec_load_disabled = 1", baseline: false },
+        { id: "CIS-1.5.9", cat: "Filesystem", key: "fs.suid_dumpable", target: "0 (No SUID core dumps)", line: "fs.suid_dumpable = 0", baseline: true },
+        { id: "CIS-1.5.10", cat: "Filesystem", key: "fs.protected_hardlinks", target: "1 (Hardlink protection)", line: "fs.protected_hardlinks = 1", baseline: true },
+        { id: "CIS-1.5.11", cat: "Filesystem", key: "fs.protected_symlinks", target: "1 (Symlink protection)", line: "fs.protected_symlinks = 1", baseline: true },
+        { id: "CIS-1.5.12", cat: "Filesystem", key: "fs.protected_fifos", target: ">= 1 (FIFO protection)", line: "fs.protected_fifos = 2", baseline: true },
+        { id: "CIS-1.5.13", cat: "Filesystem", key: "fs.protected_regular", target: ">= 1 (Regular file protection)", line: "fs.protected_regular = 2", baseline: true },
+        { id: "CIS-3.2.1", cat: "Network", key: "net.ipv4.conf.all.accept_redirects", target: "0 (Reject ICMP redirects)", line: "net.ipv4.conf.all.accept_redirects = 0", baseline: true },
+        { id: "CIS-3.2.2", cat: "Network", key: "net.ipv4.conf.all.send_redirects", target: "0 (No ICMP send redirects)", line: "net.ipv4.conf.all.send_redirects = 0", baseline: false },
+        { id: "CIS-3.2.3", cat: "Network", key: "net.ipv4.conf.all.accept_source_route", target: "0 (No source routing)", line: "net.ipv4.conf.all.accept_source_route = 0", baseline: true },
+        { id: "CIS-3.2.4", cat: "Network", key: "net.ipv4.conf.all.rp_filter", target: ">= 1 (Reverse path filter)", line: "net.ipv4.conf.all.rp_filter = 1", baseline: false },
+        { id: "CIS-3.2.5", cat: "Network", key: "net.ipv4.tcp_syncookies", target: "1 (SYN flood protection)", line: "net.ipv4.tcp_syncookies = 1", baseline: true },
+        { id: "CIS-3.2.6", cat: "Network", key: "net.ipv4.icmp_echo_ignore_broadcasts", target: "1 (Ignore broadcast ping)", line: "net.ipv4.icmp_echo_ignore_broadcasts = 1", baseline: true },
+        { id: "CIS-1.6.1", cat: "MAC / LSM", key: "security.lsm", target: "landlock / apparmor / selinux", line: "# Enable lsm=landlock,lockdown,yama,apparmor in GRUB", baseline: true }
+      ];
+
+      const MOUNT_DATA = [
+        { mp: "/tmp", flags: "noexec,nosuid,nodev", fstab: "tmpfs /tmp tmpfs defaults,rw,nosuid,nodev,noexec,size=2G 0 0", baseline: false },
+        { mp: "/dev/shm", flags: "noexec,nosuid,nodev", fstab: "tmpfs /dev/shm tmpfs defaults,rw,nosuid,nodev,noexec 0 0", baseline: false },
+        { mp: "/var/tmp", flags: "noexec,nosuid,nodev", fstab: "/tmp /var/tmp none bind,nosuid,nodev,noexec 0 0", baseline: false },
+        { mp: "/run", flags: "nosuid,nodev", fstab: "tmpfs /run tmpfs defaults,rw,nosuid,nodev,noexec,mode=755 0 0", baseline: true },
+        { mp: "/proc", flags: "nosuid,nodev,noexec", fstab: "proc /proc proc defaults,nosuid,nodev,noexec,hidepid=2 0 0", baseline: true }
+      ];
+
+      const SYSD_DATA = [
+        { key: "DynamicUser=yes", desc: "Allocate ephemeral unprivileged UID/GID", weight: 1.0, on: true },
+        { key: "NoNewPrivileges=yes", desc: "Block SUID/SGID privilege escalation via execve", weight: 0.9, on: true },
+        { key: "CapabilityBoundingSet=", desc: "Drop all Linux capabilities from bounding set", weight: 1.1, on: true },
+        { key: "RestrictSUIDSGID=yes", desc: "Prevent creation of SUID/SGID files", weight: 0.5, on: true },
+        { key: "ProtectSystem=strict", desc: "Mount entire OS hierarchy read-only", weight: 1.0, on: true },
+        { key: "ProtectHome=yes", desc: "Make /home, /root, and /run/user inaccessible", weight: 0.6, on: true },
+        { key: "PrivateTmp=yes", desc: "Isolated private /tmp and /var/tmp namespace", weight: 0.5, on: true },
+        { key: "PrivateDevices=yes", desc: "Block raw /dev hardware device nodes", weight: 0.6, on: true },
+        { key: "ProtectKernelTunables=yes", desc: "Make /proc/sys and /sys read-only", weight: 0.6, on: true },
+        { key: "ProtectKernelModules=yes", desc: "Block kernel module loading", weight: 0.5, on: true },
+        { key: "MemoryDenyWriteExecute=yes", desc: "Enforce strict W^X (no simultaneous RWX mmap)", weight: 0.9, on: true },
+        { key: "RestrictNamespaces=yes", desc: "Prevent nested user/mount namespace escapes", weight: 0.5, on: true },
+        { key: "SystemCallFilter=@system-service", desc: "Allowlist normal service syscalls via seccomp-BPF", weight: 1.0, on: true },
+        { key: "SystemCallArchitectures=native", desc: "Block 32-bit/x32 compat syscall ABI confusion", weight: 0.5, on: true }
+      ];
+
+      const state = {
+        cis: CIS_DATA.map(function (c) { return c.baseline; }),
+        mounts: MOUNT_DATA.map(function (m) { return m.baseline; }),
+        sysd: SYSD_DATA.map(function (s) { return s.on; }),
+        wildcards: 2,
+        elfAvg: 90,
+        serviceName: "enterprise-agent.service",
+        activeOut: "sysctl"
+      };
+
+      function setRing(elId, pct, color) {
+        const el = document.getElementById(elId);
+        const clamped = Math.max(0, Math.min(100, pct));
+        el.style.strokeDashoffset = (CIRC * (1 - clamped / 100)).toFixed(2);
+        el.style.stroke = color;
+      }
+
+      function colorForScore(s) {
+        if (s >= 85) return "#10b981";
+        if (s >= 65) return "#38bdf8";
+        if (s >= 45) return "#f59e0b";
+        return "#f43f5e";
+      }
+
+      function renderControls() {
+        const cisEl = document.getElementById("pane-cis");
+        cisEl.innerHTML = "";
+        CIS_DATA.forEach(function (c, i) {
+          const passed = state.cis[i];
+          const row = document.createElement("div");
+          row.className = "ctrl-row " + (passed ? "pass" : "fail");
+          row.innerHTML =
+            '<div class="ctrl-info">' +
+              '<div class="ctrl-id">' + c.id + " · " + c.cat + "</div>" +
+              '<div class="ctrl-key">' + c.key + "</div>" +
+              '<div class="ctrl-sub">Target: ' + c.target + "</div>" +
+            "</div>" +
+            '<label class="toggle" aria-label="Toggle ' + c.id + '">' +
+              '<input type="checkbox" data-cis="' + i + '"' + (passed ? " checked" : "") + " />" +
+              '<span class="slider"></span>' +
+            "</label>";
+          cisEl.appendChild(row);
+        });
+
+        const mntEl = document.getElementById("mount-list");
+        mntEl.innerHTML = "";
+        MOUNT_DATA.forEach(function (m, i) {
+          const ok = state.mounts[i];
+          const row = document.createElement("div");
+          row.className = "ctrl-row " + (ok ? "pass" : "fail");
+          row.innerHTML =
+            '<div class="ctrl-info">' +
+              '<div class="ctrl-id">CIS Mount Hardening</div>' +
+              '<div class="ctrl-key">' + m.mp + "</div>" +
+              '<div class="ctrl-sub">Required flags: ' + m.flags + "</div>" +
+            "</div>" +
+            '<label class="toggle" aria-label="Toggle mount ' + m.mp + '">' +
+              '<input type="checkbox" data-mnt="' + i + '"' + (ok ? " checked" : "") + " />" +
+              '<span class="slider"></span>' +
+            "</label>";
+          mntEl.appendChild(row);
+        });
+
+        const syEl = document.getElementById("systemd-list");
+        syEl.innerHTML = "";
+        SYSD_DATA.forEach(function (s, i) {
+          const on = state.sysd[i];
+          const row = document.createElement("div");
+          row.className = "ctrl-row " + (on ? "pass" : "fail");
+          row.innerHTML =
+            '<div class="ctrl-info">' +
+              '<div class="ctrl-key">' + s.key + "</div>" +
+              '<div class="ctrl-sub">' + s.desc + "</div>" +
+            "</div>" +
+            '<label class="toggle" aria-label="Toggle ' + s.key + '">' +
+              '<input type="checkbox" data-sysd="' + i + '"' + (on ? " checked" : "") + " />" +
+              '<span class="slider"></span>' +
+            "</label>";
+          syEl.appendChild(row);
+        });
+
+        document.querySelectorAll("input[data-cis]").forEach(function (inp) {
+          inp.addEventListener("change", function () {
+            state.cis[Number(inp.getAttribute("data-cis"))] = inp.checked;
+            updateAll();
+          });
+        });
+        document.querySelectorAll("input[data-mnt]").forEach(function (inp) {
+          inp.addEventListener("change", function () {
+            state.mounts[Number(inp.getAttribute("data-mnt"))] = inp.checked;
+            updateAll();
+          });
+        });
+        document.querySelectorAll("input[data-sysd]").forEach(function (inp) {
+          inp.addEventListener("change", function () {
+            state.sysd[Number(inp.getAttribute("data-sysd"))] = inp.checked;
+            updateAll();
+          });
+        });
+      }
+
+      function buildBlueprint(cisScore, mntScore) {
+        const svc = (state.serviceName || "enterprise-agent.service").replace(/[^a-zA-Z0-9_.@-]/g, "");
+        if (state.activeOut === "sysctl") {
+          const failing = CIS_DATA.filter(function (_, i) { return !state.cis[i]; });
+          const lines = [
+            "# ============================================================================",
+            "# Sentinel-Linux v1.0.0 — Automated CIS Linux Kernel Hardening Drop-In",
+            "# Deploy to: /etc/sysctl.d/99-sentinel-hardening.conf",
+            "# Apply via: sudo sysctl --system",
+            "# ============================================================================",
+            ""
+          ];
+          if (failing.length === 0) {
+            lines.push("# All 20 audited CIS Linux kernel controls are compliant (100%)!");
+          } else {
+            failing.forEach(function (c) {
+              lines.push("# [" + c.id + " | " + c.cat + "] Target=" + c.target);
+              lines.push(c.line);
+              lines.push("");
+            });
+          }
+          return lines.join("\n");
+        }
+
+        if (state.activeOut === "systemd") {
+          const lines = [
+            "# ============================================================================",
+            "# Sentinel-Linux v1.0.0 — Hardened systemd Service Sandboxing Drop-In",
+            "# Deploy to: /etc/systemd/system/" + svc + ".d/10-sentinel-sandbox.conf",
+            "# Verify via: systemd-analyze security " + svc,
+            "# ============================================================================",
+            "[Service]"
+          ];
+          SYSD_DATA.forEach(function (s, i) {
+            if (state.sysd[i]) {
+              lines.push(s.key);
+              if (s.key === "CapabilityBoundingSet=") lines.push("AmbientCapabilities=");
+              if (s.key === "SystemCallFilter=@system-service") {
+                lines.push("SystemCallFilter=~@privileged @resources @mount @module @raw-io @reboot @debug");
+              }
+            }
+          });
+          lines.push("RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6");
+          lines.push("UMask=0077");
+          return lines.join("\n");
+        }
+
+        if (state.activeOut === "fstab") {
+          const failing = MOUNT_DATA.filter(function (_, i) { return !state.mounts[i]; });
+          const lines = [
+            "# ============================================================================",
+            "# Sentinel-Linux v1.0.0 — CIS Partition Mount Hardening Recommendations",
+            "# Review carefully before merging into /etc/fstab and remounting.",
+            "# ============================================================================",
+            ""
+          ];
+          if (failing.length === 0) {
+            lines.push("# All 5 monitored mountpoints enforce CIS noexec/nosuid/nodev flags!");
+          } else {
+            failing.forEach(function (m) {
+              lines.push("# Remediate " + m.mp + " (enforce " + m.flags + "):");
+              lines.push(m.fstab);
+              lines.push("");
+            });
+          }
+          return lines.join("\n");
+        }
+
+        // SARIF 2.1.0
+        const results = [];
+        CIS_DATA.forEach(function (c, i) {
+          if (!state.cis[i]) {
+            results.push({
+              ruleId: c.id,
+              level: "warning",
+              message: { text: "CIS Kernel Control " + c.key + " non-compliant (target: " + c.target + "). Apply: " + c.line },
+              locations: [{ physicalLocation: { artifactLocation: { uri: "sysctl/" + c.key } } }]
+            });
+          }
+        });
+        MOUNT_DATA.forEach(function (m, i) {
+          if (!state.mounts[i]) {
+            results.push({
+              ruleId: "MOUNT-HARDENING",
+              level: "note",
+              message: { text: "Mountpoint " + m.mp + " missing CIS flags (" + m.flags + ")." },
+              locations: [{ physicalLocation: { artifactLocation: { uri: "/etc/fstab" } } }]
+            });
+          }
+        });
+        if (state.wildcards > 0) {
+          results.push({
+            ruleId: "NET-WILDCARD-LISTEN",
+            level: "warning",
+            message: { text: state.wildcards + " listening socket(s) bound to wildcard 0.0.0.0/::; bind internal services to 127.0.0.1." },
+            locations: [{ physicalLocation: { artifactLocation: { uri: "/proc/net/tcp" } } }]
+          });
+        }
+        return JSON.stringify({
+          $schema: "https://json.schemastore.org/sarif-2.1.0.json",
+          version: "2.1.0",
+          runs: [{
+            tool: {
+              driver: {
+                name: "Sentinel-Linux",
+                version: "1.0.0",
+                informationUri: "https://github.com/jdishongh3/sentinel-linux"
+              }
+            },
+            properties: { cisScore: cisScore, mountScore: mntScore },
+            results: results
+          }]
+        }, null, 2);
+      }
+
+      function updateAll() {
+        const cisPass = state.cis.filter(Boolean).length;
+        const cisScore = Math.round((cisPass / CIS_DATA.length) * 100);
+        const mntPass = state.mounts.filter(Boolean).length;
+        const mntScore = Math.round((mntPass / MOUNT_DATA.length) * 100);
+        const sockScore = Math.max(0, 100 - Math.min(20, state.wildcards * 5));
+        const overall = Math.round(0.35 * cisScore + 0.30 * state.elfAvg + 0.20 * mntScore + 0.15 * sockScore);
+
+        let missingW = 0;
+        let totalW = 0;
+        let onCount = 0;
+        SYSD_DATA.forEach(function (s, i) {
+          totalW += s.weight;
+          if (state.sysd[i]) onCount += 1;
+          else missingW += s.weight;
+        });
+        const exposure = Number((0.8 + (missingW / totalW) * 8.8).toFixed(1));
+        const sysdGrade = exposure <= 2.0 ? "SAFE" : exposure <= 4.5 ? "OK" : exposure <= 7.0 ? "MEDIUM" : "EXPOSED";
+        const sysdHealthPct = Math.round(Math.max(0, 100 - exposure * 10));
+
+        document.getElementById("val-overall").textContent = overall + "%";
+        document.getElementById("det-overall").textContent = "ELF " + state.elfAvg + "% · Wildcards " + state.wildcards;
+        setRing("ring-overall", overall, colorForScore(overall));
+
+        document.getElementById("val-cis").textContent = cisScore + "%";
+        document.getElementById("det-cis").textContent = cisPass + " / " + CIS_DATA.length + " passing";
+        setRing("ring-cis", cisScore, colorForScore(cisScore));
+
+        document.getElementById("val-mounts").textContent = mntScore + "%";
+        document.getElementById("det-mounts").textContent = mntPass + " / " + MOUNT_DATA.length + " hardened";
+        setRing("ring-mounts", mntScore, colorForScore(mntScore));
+
+        document.getElementById("val-sysd").textContent = exposure.toFixed(1) + " / 10";
+        document.getElementById("det-sysd").textContent = sysdGrade + " (" + onCount + "/" + SYSD_DATA.length + " guards)";
+        setRing("ring-sysd", sysdHealthPct, colorForScore(sysdHealthPct));
+
+        document.getElementById("wildcard-label").textContent = String(state.wildcards);
+        document.getElementById("elf-label").textContent = state.elfAvg + "%";
+
+        // Update row borders without full rerender
+        document.querySelectorAll("input[data-cis]").forEach(function (inp) {
+          const i = Number(inp.getAttribute("data-cis"));
+          inp.checked = state.cis[i];
+          inp.closest(".ctrl-row").className = "ctrl-row " + (state.cis[i] ? "pass" : "fail");
+        });
+        document.querySelectorAll("input[data-mnt]").forEach(function (inp) {
+          const i = Number(inp.getAttribute("data-mnt"));
+          inp.checked = state.mounts[i];
+          inp.closest(".ctrl-row").className = "ctrl-row " + (state.mounts[i] ? "pass" : "fail");
+        });
+        document.querySelectorAll("input[data-sysd]").forEach(function (inp) {
+          const i = Number(inp.getAttribute("data-sysd"));
+          inp.checked = state.sysd[i];
+          inp.closest(".ctrl-row").className = "ctrl-row " + (state.sysd[i] ? "pass" : "fail");
+        });
+
+        document.getElementById("blueprint-out").textContent = buildBlueprint(cisScore, mntScore);
+      }
+
+      // Tabs
+      document.querySelectorAll("[data-ctab]").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          const t = btn.getAttribute("data-ctab");
+          document.querySelectorAll("[data-ctab]").forEach(function (b) { b.classList.toggle("active", b === btn); });
+          document.getElementById("pane-cis").classList.toggle("hidden", t !== "cis");
+          document.getElementById("pane-mounts").classList.toggle("hidden", t !== "mounts");
+          document.getElementById("pane-systemd").classList.toggle("hidden", t !== "systemd");
+        });
+      });
+
+      document.querySelectorAll("[data-otab]").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          state.activeOut = btn.getAttribute("data-otab");
+          document.querySelectorAll("[data-otab]").forEach(function (b) { b.classList.toggle("active", b === btn); });
+          updateAll();
+        });
+      });
+
+      // Sliders & service name
+      document.getElementById("wildcard-slider").addEventListener("input", function (e) {
+        state.wildcards = Number(e.target.value);
+        updateAll();
+      });
+      document.getElementById("elf-slider").addEventListener("input", function (e) {
+        state.elfAvg = Number(e.target.value);
+        updateAll();
+      });
+      document.getElementById("svc-name").addEventListener("input", function (e) {
+        state.serviceName = e.target.value;
+        updateAll();
+      });
+
+      // Presets
+      document.getElementById("preset-baseline").addEventListener("click", function () {
+        state.cis = CIS_DATA.map(function (c) { return c.baseline; });
+        state.mounts = MOUNT_DATA.map(function (m) { return m.baseline; });
+        state.sysd = SYSD_DATA.map(function () { return true; });
+        state.wildcards = 2;
+        state.elfAvg = 90;
+        document.getElementById("wildcard-slider").value = "2";
+        document.getElementById("elf-slider").value = "90";
+        updateAll();
+      });
+
+      document.getElementById("preset-prod").addEventListener("click", function () {
+        state.cis = CIS_DATA.map(function (_, i) { return i !== 5; }); // 19/20
+        state.mounts = [true, true, true, true, true];
+        state.sysd = SYSD_DATA.map(function () { return true; });
+        state.wildcards = 0;
+        state.elfAvg = 93;
+        document.getElementById("wildcard-slider").value = "0";
+        document.getElementById("elf-slider").value = "93";
+        updateAll();
+      });
+
+      document.getElementById("preset-max").addEventListener("click", function () {
+        state.cis = CIS_DATA.map(function () { return true; });
+        state.mounts = MOUNT_DATA.map(function () { return true; });
+        state.sysd = SYSD_DATA.map(function () { return true; });
+        state.wildcards = 0;
+        state.elfAvg = 100;
+        document.getElementById("wildcard-slider").value = "0";
+        document.getElementById("elf-slider").value = "100";
+        updateAll();
+      });
+
+      // Copy button
+      document.getElementById("copy-btn").addEventListener("click", function () {
+        const text = document.getElementById("blueprint-out").textContent;
+        const btn = document.getElementById("copy-btn");
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(function () {
+            btn.textContent = "Copied!";
+            setTimeout(function () { btn.textContent = "Copy Blueprint"; }, 1400);
+          });
+        }
+      });
+
+      renderControls();
+      updateAll();
+    })();
+  </script>
+</body>
+</html>
