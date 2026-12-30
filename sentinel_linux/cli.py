@@ -16,6 +16,7 @@ from sentinel_linux.cis_auditor import (
 )
 from sentinel_linux.ffi import SentinelNativeCore
 from sentinel_linux.remediation import (
+    atomic_write_text,
     export_executive_markdown,
     export_sarif_2_1_0,
     generate_sysctl_dropin,
@@ -58,8 +59,22 @@ def main(argv: list[str] | None = None) -> int:
     if cmd == "gui":
         return launch_gui()
 
+    if cmd == "blueprint" and args.format in ("systemd", "sysctl"):
+        if args.format == "systemd":
+            text = generate_systemd_sandbox_dropin()
+        else:
+            text = generate_sysctl_dropin(audit_cis_kernel_baseline())
+        if args.out:
+            atomic_write_text(args.out, text)
+            print(f"Wrote {len(text)} bytes to {args.out}")
+        else:
+            print(text)
+        return 0
+
     core = SentinelNativeCore()
     if cmd == "elf":
+        if args.max < 0:
+            parser.error("--max must be a non-negative integer")
         print(json.dumps(core.audit_elf_dir(args.target, max_files=args.max), indent=2))
         return 0
     if cmd == "procs":
@@ -75,14 +90,24 @@ def main(argv: list[str] | None = None) -> int:
 
     cis = audit_cis_kernel_baseline()
     mounts = audit_mount_hardening()
-    persist = audit_persistence_and_suid_surface()
     elf = core.audit_elf_dir("/usr/bin", max_files=120)
-    procs = core.inspect_processes(512)
     sockets = core.inspect_sockets()
+
+    if cmd == "blueprint" and args.format == "sarif":
+        text = export_sarif_2_1_0(cis, elf, mounts, sockets)
+        if args.out:
+            atomic_write_text(args.out, text)
+            print(f"Wrote {len(text)} bytes to {args.out}")
+        else:
+            print(text)
+        return 0
+
+    procs = core.inspect_processes(512)
     fim = core.snapshot_fim("/etc/ssh", max_files=100)
     overall = compute_overall_defense_score(cis, elf, mounts, sockets)
 
     if cmd == "audit":
+        persist = audit_persistence_and_suid_surface()
         print(json.dumps({
             "overall_defense_score": overall,
             "cis": cis,
@@ -96,16 +121,9 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if cmd == "blueprint":
-        if args.format == "systemd":
-            text = generate_systemd_sandbox_dropin()
-        elif args.format == "sarif":
-            text = export_sarif_2_1_0(cis, elf, mounts, sockets)
-        elif args.format == "markdown":
-            text = export_executive_markdown(overall, cis, elf, procs, mounts, sockets, fim)
-        else:
-            text = generate_sysctl_dropin(cis)
+        text = export_executive_markdown(overall, cis, elf, procs, mounts, sockets, fim)
         if args.out:
-            args.out.write_text(text, encoding="utf-8")
+            atomic_write_text(args.out, text)
             print(f"Wrote {len(text)} bytes to {args.out}")
         else:
             print(text)

@@ -67,7 +67,7 @@ class DefenseScoreRingWidget(QWidget):
         p.setBrush(QColor("#0b1220"))
         p.drawRoundedRect(QRectF(1, 1, w - 2, h - 2), 12, 12)
 
-        size = min(w - 36, h - 54)
+        size = max(16.0, float(min(w - 36, h - 54)))
         cx, cy = w / 2.0, 15.0 + size / 2.0
         rect = QRectF(cx - size / 2.0, cy - size / 2.0, size, size)
 

@@ -1,7 +1,15 @@
 CXX ?= g++
+UNAME_M := $(shell uname -m)
 CXXFLAGS_COMMON = -std=c++20 -Wall -Wextra -Werror -pedantic
-CXXFLAGS_HARDENED = $(CXXFLAGS_COMMON) -O3 -fPIC -fstack-protector-strong -D_FORTIFY_SOURCE=3 -fcf-protection=full
-LDFLAGS_HARDENED = -shared -Wl,-z,relro -Wl,-z,now -Wl,-z,noexecstack -Wl,-z,ibt -Wl,-z,shstk
+CXXFLAGS_HARDENED = $(CXXFLAGS_COMMON) -O3 -fPIC -fstack-protector-strong -D_FORTIFY_SOURCE=3
+LDFLAGS_HARDENED = -shared -Wl,-z,relro -Wl,-z,now -Wl,-z,noexecstack
+
+ifeq ($(UNAME_M),x86_64)
+CXXFLAGS_HARDENED += -fcf-protection=full
+LDFLAGS_HARDENED += -Wl,-z,ibt -Wl,-z,shstk
+else ifeq ($(UNAME_M),aarch64)
+CXXFLAGS_HARDENED += -mbranch-protection=standard
+endif
 
 SRCS = elf_auditor.cpp proc_net_fs.cpp sentinel_ffi.cpp
 

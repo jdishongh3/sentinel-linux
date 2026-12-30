@@ -39,6 +39,7 @@ from sentinel_linux.ffi import SentinelNativeCore, diff_fim_snapshots
 from sentinel_linux.gui.theme import BLUE_TEAM_QSS
 from sentinel_linux.gui.widgets import DefenseScoreRingWidget, ElfHardeningBarWidget, StatTile
 from sentinel_linux.remediation import (
+    atomic_write_text,
     export_executive_markdown,
     export_sarif_2_1_0,
     generate_sysctl_dropin,
@@ -481,7 +482,7 @@ class SentinelMainWindow(QMainWindow):
         v.setContentsMargins(20, 18, 20, 16)
         v.setSpacing(12)
 
-        hdr = QLabel("Automated Blue-Team Hardening Blueprints (sysctl, systemd Sandbox, SARIF 2.1.0 && Markdown)")
+        hdr = QLabel("Automated Blue-Team Hardening Blueprints (sysctl, systemd Sandbox, SARIF 2.1.0 & Markdown)")
         hdr.setProperty("class", "sectionTitle")
         v.addWidget(hdr)
 
@@ -686,6 +687,12 @@ class SentinelMainWindow(QMainWindow):
     def action_verify_fim(self) -> None:
         d = self.txt_fim_dir.text().strip() or "/etc/ssh"
         self.fim_current = self.core.snapshot_fim(d, max_files=200)
+        b_dir = self.fim_baseline.get("directory")
+        c_dir = self.fim_current.get("directory")
+        if b_dir and c_dir and b_dir != c_dir:
+            self.status_bar.showMessage(
+                f"FIM baseline directory mismatch: baseline={b_dir} vs current={c_dir} (recapture baseline if directory changed)"
+            )
         self._render_fim_view(diff_fim_snapshots(self.fim_baseline, self.fim_current))
 
     def action_jump_fim_sandbox(self) -> None:
@@ -761,5 +768,9 @@ class SentinelMainWindow(QMainWindow):
         text, default_name = self._current_blueprint_text()
         path, _ = QFileDialog.getSaveFileName(self, "Save Hardening Blueprint", default_name)
         if path:
-            Path(path).write_text(text, encoding="utf-8")
-            self.status_bar.showMessage(f"Exported {default_name} ({len(text):,} B) -> {path}")
+            try:
+                atomic_write_text(Path(path), text)
+            except OSError as exc:
+                self.status_bar.showMessage(f"Failed to export {default_name} -> {path}: {exc}")
+            else:
+                self.status_bar.showMessage(f"Exported {default_name} ({len(text):,} B) -> {path}")

@@ -2,13 +2,30 @@
 
 from __future__ import annotations
 
+import math
 import os
 import platform
+import re
 import stat
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+
+_MOUNT_OCTAL_RE = re.compile(r"\\([0-7]{3})")
+
+
+def _unescape_mount_field(field: str) -> str:
+    return _MOUNT_OCTAL_RE.sub(lambda m: chr(int(m.group(1), 8)), field)
+
+
+def _clamp_score(val: Any) -> float:
+    if isinstance(val, bool) or not isinstance(val, (int, float)):
+        return 0.0
+    fval = float(val)
+    if not math.isfinite(fval):
+        return 0.0
+    return max(0.0, min(100.0, fval))
 
 
 @dataclass(frozen=True)
@@ -66,8 +83,9 @@ def audit_cis_kernel_baseline() -> dict[str, Any]:
                 except ValueError:
                     passed = False
             elif sp.check_mode == "contains_any":
-                tokens = [t.strip() for t in sp.target_val.split(",")]
-                passed = any(tok in val for tok in tokens)
+                tokens = {t.strip() for t in sp.target_val.split(",") if t.strip()}
+                observed_tokens = {t.strip() for t in val.split(",") if t.strip()}
+                passed = bool(tokens & observed_tokens)
 
         checks.append({
             "cis_id": sp.cis_id,
@@ -102,12 +120,16 @@ def audit_mount_hardening() -> dict[str, Any]:
         "/proc": ("nosuid", "nodev", "noexec"),
     }
     found: dict[str, dict[str, Any]] = {}
+    mounts_readable = True
     try:
         for line in Path("/proc/mounts").read_text(encoding="utf-8", errors="ignore").splitlines():
             parts = line.split()
             if len(parts) < 4:
                 continue
-            dev, mnt, fstype, opts_str = parts[0], parts[1], parts[2], parts[3]
+            dev = _unescape_mount_field(parts[0])
+            mnt = _unescape_mount_field(parts[1])
+            fstype = _unescape_mount_field(parts[2])
+            opts_str = _unescape_mount_field(parts[3])
             if mnt in watched:
                 opts = set(opts_str.split(","))
                 req = watched[mnt]
@@ -120,13 +142,23 @@ def audit_mount_hardening() -> dict[str, Any]:
                     "missing": missing,
                     "hardened": len(missing) == 0,
                 }
-    except OSError:
-        pass
+    except OSError as exc:
+        mounts_readable = False
+        read_error = exc.strerror or str(exc)
 
     rows = []
     for mp, req in watched.items():
         if mp in found:
             rows.append(found[mp])
+        elif not mounts_readable:
+            rows.append({
+                "mountpoint": mp,
+                "device": "(unreadable)",
+                "fstype": "unknown",
+                "options": f"/proc/mounts read error: {read_error}",
+                "missing": list(req),
+                "hardened": False,
+            })
         else:
             rows.append({
                 "mountpoint": mp,
@@ -148,7 +180,11 @@ def audit_persistence_and_suid_surface() -> dict[str, Any]:
 
     # 1. /etc/ld.so.preload hijack check
     preload = Path("/etc/ld.so.preload")
-    if preload.is_file():
+    try:
+        preload_exists = preload.exists() or preload.is_symlink()
+    except OSError:
+        preload_exists = False
+    if preload_exists:
         try:
             content = preload.read_text(encoding="utf-8", errors="ignore").strip()
             findings.append({
@@ -157,59 +193,102 @@ def audit_persistence_and_suid_surface() -> dict[str, Any]:
                 "detail": f"Active LD preload entries: {content[:80]}" if content else "Present but empty",
             })
         except OSError:
-            findings.append({"surface": "/etc/ld.so.preload", "status": "INFO", "detail": "Unreadable by current UID"})
+            findings.append({"surface": "/etc/ld.so.preload", "status": "WARN", "detail": "Present but unreadable by current UID"})
     else:
         findings.append({"surface": "/etc/ld.so.preload", "status": "CLEAN", "detail": "Not present (no global LD_PRELOAD hook)"})
 
     # 2. /etc/cron.d entries
     cron_d = Path("/etc/cron.d")
     if cron_d.is_dir():
-        entries = sorted(p.name for p in cron_d.iterdir() if p.is_file() and not p.name.startswith("."))
-        findings.append({
-            "surface": "/etc/cron.d",
-            "status": "INFO",
-            "detail": f"{len(entries)} scheduled system jobs: {', '.join(entries[:6]) or 'none'}",
-        })
+        try:
+            entries = sorted(p.name for p in cron_d.iterdir() if not p.name.startswith(".") and p.is_file())
+            findings.append({
+                "surface": "/etc/cron.d",
+                "status": "INFO",
+                "detail": f"{len(entries)} scheduled system jobs: {', '.join(entries[:6]) or 'none'}",
+            })
+        except OSError:
+            findings.append({
+                "surface": "/etc/cron.d",
+                "status": "WARN",
+                "detail": "Directory unreadable by current UID",
+            })
 
     # 3. Custom /etc/systemd/system/*.service units
     sysd = Path("/etc/systemd/system")
     if sysd.is_dir():
-        units = sorted(p.name for p in sysd.iterdir() if p.is_file() and p.name.endswith(".service"))
-        findings.append({
-            "surface": "/etc/systemd/system",
-            "status": "INFO",
-            "detail": f"{len(units)} custom/local service units: {', '.join(units[:5]) or 'none'}",
-        })
+        try:
+            units = sorted(p.name for p in sysd.iterdir() if p.name.endswith(".service") and p.is_file())
+            findings.append({
+                "surface": "/etc/systemd/system",
+                "status": "INFO",
+                "detail": f"{len(units)} custom/local service units: {', '.join(units[:5]) or 'none'}",
+            })
+        except OSError:
+            findings.append({
+                "surface": "/etc/systemd/system",
+                "status": "WARN",
+                "detail": "Directory unreadable by current UID",
+            })
 
     # 4. ~/.ssh/authorized_keys permission check
     auth_keys = Path.home() / ".ssh" / "authorized_keys"
-    if auth_keys.is_file():
-        mode = stat.S_IMODE(auth_keys.stat().st_mode)
-        ok = (mode & 0o077) == 0
-        findings.append({
-            "surface": str(auth_keys),
-            "status": "CLEAN" if ok else "WARN",
-            "detail": f"Permissions 0{mode:03o} ({'strict 0600' if ok else 'group/world accessible!'})",
-        })
-    else:
+    try:
+        st = auth_keys.lstat()
+        if stat.S_ISLNK(st.st_mode):
+            findings.append({
+                "surface": str(auth_keys),
+                "status": "WARN",
+                "detail": "authorized_keys is a symlink (verify target ownership & permissions)",
+            })
+        elif stat.S_ISREG(st.st_mode):
+            mode = stat.S_IMODE(st.st_mode)
+            ok = (mode & 0o077) == 0
+            findings.append({
+                "surface": str(auth_keys),
+                "status": "CLEAN" if ok else "WARN",
+                "detail": f"Permissions 0{mode:03o} ({'strict 0600' if ok else 'group/world accessible!'})",
+            })
+        else:
+            findings.append({
+                "surface": str(auth_keys),
+                "status": "WARN",
+                "detail": "Non-regular file present at authorized_keys path",
+            })
+    except FileNotFoundError:
         findings.append({"surface": "~/.ssh/authorized_keys", "status": "CLEAN", "detail": "No user authorized_keys file present"})
+    except OSError:
+        findings.append({"surface": "~/.ssh/authorized_keys", "status": "WARN", "detail": "Unable to stat ~/.ssh/authorized_keys"})
 
-    # 5. Read-only SUID/SGID binary count in /usr/bin
+    # 5. Read-only SUID binary count in /usr/bin (fast os.scandir without Path churn)
     suid_bins: list[str] = []
+    suid_readable = True
     usr_bin = Path("/usr/bin")
     if usr_bin.is_dir():
-        for entry in sorted(usr_bin.iterdir(), key=lambda p: p.name):
-            try:
-                st = entry.lstat()
-                if stat.S_ISREG(st.st_mode) and (st.st_mode & stat.S_ISUID):
-                    suid_bins.append(entry.name)
-            except OSError:
-                continue
-    findings.append({
-        "surface": "/usr/bin SUID Footprint",
-        "status": "WARN" if len(suid_bins) > 15 else "INFO",
-        "detail": f"{len(suid_bins)} SUID binaries detected: {', '.join(suid_bins[:8])}" + ("..." if len(suid_bins) > 8 else ""),
-    })
+        try:
+            with os.scandir(usr_bin) as it:
+                for entry in it:
+                    try:
+                        st = entry.stat(follow_symlinks=False)
+                        if stat.S_ISREG(st.st_mode) and (st.st_mode & stat.S_ISUID):
+                            suid_bins.append(entry.name)
+                    except OSError:
+                        continue
+            suid_bins.sort()
+        except OSError:
+            suid_readable = False
+    if not suid_readable:
+        findings.append({
+            "surface": "/usr/bin SUID Footprint",
+            "status": "WARN",
+            "detail": "/usr/bin directory unreadable by current UID",
+        })
+    else:
+        findings.append({
+            "surface": "/usr/bin SUID Footprint",
+            "status": "WARN" if len(suid_bins) > 15 else "INFO",
+            "detail": f"{len(suid_bins)} SUID binaries detected: {', '.join(suid_bins[:8])}" + ("..." if len(suid_bins) > 8 else ""),
+        })
 
     return {
         "suid_count": len(suid_bins),
@@ -225,12 +304,17 @@ def compute_overall_defense_score(
     mounts: dict[str, Any],
     sockets: dict[str, Any],
 ) -> int:
-    sock_penalty = min(20, sockets.get("wildcard_exposed", 0) * 5)
+    raw_wc = sockets.get("wildcard_exposed", 0)
+    if isinstance(raw_wc, bool) or not isinstance(raw_wc, (int, float)) or not math.isfinite(float(raw_wc)):
+        wc = 0
+    else:
+        wc = max(0, int(raw_wc))
+    sock_penalty = min(20, wc * 5)
     sock_score = max(0, 100 - sock_penalty)
     overall = (
-        0.35 * cis.get("score", 0)
-        + 0.30 * elf.get("avg_score", 0)
-        + 0.20 * mounts.get("score", 0)
+        0.35 * _clamp_score(cis.get("score", 0))
+        + 0.30 * _clamp_score(elf.get("avg_score", 0))
+        + 0.20 * _clamp_score(mounts.get("score", 0))
         + 0.15 * sock_score
     )
-    return int(round(overall))
+    return max(0, min(100, int(round(overall))))

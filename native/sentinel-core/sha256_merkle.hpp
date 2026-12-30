@@ -41,10 +41,12 @@ public:
     }
 
     void update(const uint8_t* data, size_t len) noexcept {
+        if (len == 0) return;
         total_bytes_ += len;
         size_t off = 0;
-        if (buf_len_ > 0) {
-            const size_t take = std::min(64 - buf_len_, len);
+        if (buf_len_ > 0 && buf_len_ < 64) {
+            const size_t space = 64 - buf_len_;
+            const size_t take = (len < space) ? len : space;
             std::memcpy(buf_.data() + buf_len_, data, take);
             buf_len_ += take;
             off += take;
@@ -67,26 +69,27 @@ public:
         update(reinterpret_cast<const uint8_t*>(s.data()), s.size());
     }
 
-    Digest finalize() noexcept {
-        const uint64_t bit_len = total_bytes_ * 8u;
-        buf_[buf_len_++] = 0x80u;
-        if (buf_len_ > 56) {
-            std::memset(buf_.data() + buf_len_, 0, 64 - buf_len_);
-            compress(buf_.data());
-            buf_len_ = 0;
+    Digest finalize() const noexcept {
+        Sha256 copy = *this;
+        const uint64_t bit_len = copy.total_bytes_ * 8u;
+        copy.buf_[copy.buf_len_++] = 0x80u;
+        if (copy.buf_len_ > 56) {
+            std::memset(copy.buf_.data() + copy.buf_len_, 0, 64 - copy.buf_len_);
+            copy.compress(copy.buf_.data());
+            copy.buf_len_ = 0;
         }
-        std::memset(buf_.data() + buf_len_, 0, 56 - buf_len_);
+        std::memset(copy.buf_.data() + copy.buf_len_, 0, 56 - copy.buf_len_);
         for (int i = 0; i < 8; ++i) {
-            buf_[56 + i] = static_cast<uint8_t>((bit_len >> (56 - 8 * i)) & 0xffu);
+            copy.buf_[56 + i] = static_cast<uint8_t>((bit_len >> (56 - 8 * i)) & 0xffu);
         }
-        compress(buf_.data());
+        copy.compress(copy.buf_.data());
 
         Digest out{};
         for (size_t i = 0; i < 8; ++i) {
-            out[i * 4 + 0] = static_cast<uint8_t>((h_[i] >> 24) & 0xffu);
-            out[i * 4 + 1] = static_cast<uint8_t>((h_[i] >> 16) & 0xffu);
-            out[i * 4 + 2] = static_cast<uint8_t>((h_[i] >> 8) & 0xffu);
-            out[i * 4 + 3] = static_cast<uint8_t>(h_[i] & 0xffu);
+            out[i * 4 + 0] = static_cast<uint8_t>((copy.h_[i] >> 24) & 0xffu);
+            out[i * 4 + 1] = static_cast<uint8_t>((copy.h_[i] >> 16) & 0xffu);
+            out[i * 4 + 2] = static_cast<uint8_t>((copy.h_[i] >> 8) & 0xffu);
+            out[i * 4 + 3] = static_cast<uint8_t>(copy.h_[i] & 0xffu);
         }
         return out;
     }
@@ -152,23 +155,21 @@ inline Digest compute_merkle_root(const std::vector<Digest>& leaves) {
     std::vector<Digest> level;
     level.reserve(leaves.size());
     for (const auto& leaf : leaves) {
-        Sha256 h;
-        const uint8_t tag = 0x00u;
-        h.update(&tag, 1);
-        h.update(leaf.data(), leaf.size());
-        level.push_back(h.finalize());
+        uint8_t leaf_buf[33];
+        leaf_buf[0] = 0x00u;
+        std::memcpy(leaf_buf + 1, leaf.data(), 32);
+        level.push_back(sha256_bytes(leaf_buf, sizeof(leaf_buf)));
     }
     while (level.size() > 1) {
         std::vector<Digest> next;
         next.reserve((level.size() + 1) / 2);
         for (size_t i = 0; i < level.size(); i += 2) {
             if (i + 1 < level.size()) {
-                Sha256 h;
-                const uint8_t tag = 0x01u;
-                h.update(&tag, 1);
-                h.update(level[i].data(), 32);
-                h.update(level[i + 1].data(), 32);
-                next.push_back(h.finalize());
+                uint8_t node_buf[65];
+                node_buf[0] = 0x01u;
+                std::memcpy(node_buf + 1, level[i].data(), 32);
+                std::memcpy(node_buf + 33, level[i + 1].data(), 32);
+                next.push_back(sha256_bytes(node_buf, sizeof(node_buf)));
             } else {
                 next.push_back(level[i]);
             }
@@ -181,21 +182,59 @@ inline Digest compute_merkle_root(const std::vector<Digest>& leaves) {
 inline std::string json_escape(const std::string& in) {
     std::string out;
     out.reserve(in.size() + 8);
-    for (unsigned char c : in) {
-        switch (c) {
-            case '"': out += "\\\""; break;
-            case '\\': out += "\\\\"; break;
-            case '\n': out += "\\n"; break;
-            case '\r': out += "\\r"; break;
-            case '\t': out += "\\t"; break;
-            default:
-                if (c < 0x20u) {
-                    char buf[8];
-                    std::snprintf(buf, sizeof(buf), "\\u%04x", c);
-                    out += buf;
-                } else {
-                    out.push_back(static_cast<char>(c));
-                }
+    const size_t n = in.size();
+    for (size_t i = 0; i < n;) {
+        const unsigned char c = static_cast<unsigned char>(in[i]);
+        if (c < 0x80u) {
+            switch (c) {
+                case '"': out += "\\\""; break;
+                case '\\': out += "\\\\"; break;
+                case '\b': out += "\\b"; break;
+                case '\f': out += "\\f"; break;
+                case '\n': out += "\\n"; break;
+                case '\r': out += "\\r"; break;
+                case '\t': out += "\\t"; break;
+                default:
+                    if (c < 0x20u || c == 0x7fu) {
+                        char buf[8];
+                        std::snprintf(buf, sizeof(buf), "\\u%04x", c);
+                        out += buf;
+                    } else {
+                        out.push_back(static_cast<char>(c));
+                    }
+            }
+            ++i;
+            continue;
+        }
+        // Validate RFC 3629 UTF-8 multi-byte sequences so non-UTF-8 Linux paths/comm never break UTF-8 JSON.
+        size_t seq_len = 0;
+        if (c >= 0xc2u && c <= 0xdfu && i + 1 < n) {
+            const unsigned char b1 = static_cast<unsigned char>(in[i + 1]);
+            if ((b1 & 0xc0u) == 0x80u) seq_len = 2;
+        } else if (c >= 0xe0u && c <= 0xefu && i + 2 < n) {
+            const unsigned char b1 = static_cast<unsigned char>(in[i + 1]);
+            const unsigned char b2 = static_cast<unsigned char>(in[i + 2]);
+            if ((b1 & 0xc0u) == 0x80u && (b2 & 0xc0u) == 0x80u &&
+                !(c == 0xe0u && b1 < 0xa0u) && !(c == 0xedu && b1 >= 0xa0u)) {
+                seq_len = 3;
+            }
+        } else if (c >= 0xf0u && c <= 0xf4u && i + 3 < n) {
+            const unsigned char b1 = static_cast<unsigned char>(in[i + 1]);
+            const unsigned char b2 = static_cast<unsigned char>(in[i + 2]);
+            const unsigned char b3 = static_cast<unsigned char>(in[i + 3]);
+            if ((b1 & 0xc0u) == 0x80u && (b2 & 0xc0u) == 0x80u && (b3 & 0xc0u) == 0x80u &&
+                !(c == 0xf0u && b1 < 0x90u) && !(c == 0xf4u && b1 >= 0x90u)) {
+                seq_len = 4;
+            }
+        }
+        if (seq_len > 0) {
+            out.append(in, i, seq_len);
+            i += seq_len;
+        } else {
+            char buf[8];
+            std::snprintf(buf, sizeof(buf), "\\\\x%02x", c);
+            out += buf;
+            ++i;
         }
     }
     return out;
